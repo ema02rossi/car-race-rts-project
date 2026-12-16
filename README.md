@@ -1,138 +1,137 @@
-# Progetto RTS – Simulazione di auto su pista
+# RTS Project – Car Racing Simulation
 
-Simulazione real-time in C di 10 automobili su un autodromo ovale con cordoli, realizzata con la libreria grafica **Allegro 4** e task periodici POSIX (`pthread`) schedulati con **SCHED_FIFO**.
-Una macchina è guidata dall'utente da tastiera, le altre 9 guidano da sole usando dei sensori "lidar" simulati.
+Real-time simulation in C of 10 cars on an oval race track with kerbs, built with the **Allegro 4** graphics library and POSIX periodic tasks (`pthread`) scheduled with **SCHED_FIFO**.
+One car is driven by the user with the keyboard, while the other 9 drive autonomously using simulated "lidar" sensors.
 
 ---
 
-## Requisiti
+## Requirements
 
-- Linux (testato su Ubuntu 24.04 con GNOME su Wayland)
-- `gcc` e `make`
-- Allegro 4 (pacchetto di sviluppo):
+- Linux (tested on Ubuntu 24.04 with GNOME on Wayland)
+- `gcc` and `make`
+- Allegro 4 (development package):
 
 ```bash
 sudo apt install build-essential liballegro4-dev
 ```
 
-- Python 3 con `matplotlib` (solo per rigenerare i grafici delle deadline miss, facoltativo)
+- Python 3 with `matplotlib` (optional, only to regenerate the deadline-miss plots)
 
 ---
 
-## Compilazione e avvio
+## Build and run
 
 ```bash
-cd Progetto_RTS_versione_definitiva
+git clone https://github.com/ema02rossi/car-race-rts-project.git
+cd car-race-rts-project
 make main
 sudo ./main
 ```
 
-- Nel `makefile` il target `all` è commentato, quindi va indicato esplicitamente `make main`. `make clean` rimuove file oggetto ed eseguibile.
-- **Serve `sudo`**: i task vengono creati con politica `SCHED_FIFO`, che richiede i privilegi di root. Senza `sudo` la creazione dei thread fallisce.
-- All'avvio il programma carica la matrice della pista (circa 21 milioni di valori): la finestra compare dopo qualche secondo.
-- I task stampano molti messaggi di debug sul terminale. Per tenerlo pulito si può redirigere l'output su file:
+- The `all` target in the `makefile` is commented out, so `make main` must be specified explicitly. `make clean` removes the object files and the executable.
+- **`sudo` is required**: tasks are created with the `SCHED_FIFO` policy, which needs root privileges. Without `sudo` thread creation fails.
+- At startup the program loads the track matrix (about 21 million values), so the window appears after a few seconds.
+- The tasks print a lot of debug messages to the terminal. To keep it clean, redirect the output to a file:
 
 ```bash
 sudo ./main > log.txt
 ```
 
-  Alla chiusura, in fondo al log, vengono stampati il numero di deadline miss di ciascun task e il numero totale di cicli.
+  On exit, the number of deadline misses of each task and the total number of cycles are printed at the end of the log.
 
 ---
 
-## Comandi
+## Controls
 
-| Tasto / azione       | Effetto                                                              |
+| Key / action         | Effect                                                               |
 |----------------------|----------------------------------------------------------------------|
-| `W`                  | accelera la macchina rossa (macchina 0)                              |
-| `S`                  | frena / retromarcia                                                  |
-| `A` / `D`            | sterza a sinistra / a destra                                         |
-| `Invio`              | sposta la visuale sulla macchina successiva                          |
-| `Backspace`          | sposta la visuale sulla macchina precedente                          |
-| click sinistro       | aggiunge un ostacolo nel punto cliccato (solo sull'asfalto)          |
-| `Esc`                | chiude il programma                                                  |
+| `W`                  | accelerate the red car (car 0)                                       |
+| `S`                  | brake / reverse                                                      |
+| `A` / `D`            | steer left / right                                                   |
+| `Enter`              | move the camera to the next car                                      |
+| `Backspace`          | move the camera to the previous car                                  |
+| left click           | add an obstacle at the clicked point (on the asphalt only)           |
+| `Esc`                | quit the program                                                     |
 
-Prima di usare la tastiera, clicca sulla finestra del gioco per darle il focus.
-
----
-
-## Regole e funzionamento
-
-Non c'è una condizione di vittoria: è una simulazione in cui si guida liberamente sulla pista insieme alle auto autonome.
-
-- **Macchine**: ce ne sono 10 (`MAX_CAR`), partono affiancate su due file nel rettilineo superiore, rivolte verso destra. I colori si ripetono ogni 5 auto: rossa, gialla, verde, grigia, Formula 1. La **macchina 0 (rossa)** è quella guidata dall'utente ed è inquadrata all'avvio.
-- **Visuale**: la telecamera segue la macchina selezionata, che resta al centro dello schermo mentre la pista scorre.
-- **Fisica**: velocità massima 70 km/h, sterzo fino a 45°, modello cinematico con centro di istantanea rotazione. Se non si preme `W`/`S` la macchina rallenta per attrito; se non si preme `A`/`D` lo sterzo torna dritto.
-- **Guida autonoma**: ogni auto automatica legge 5 sensori di distanza (frontale, ±10°, ±30°). Accelera se davanti c'è strada libera, frena se un ostacolo è vicino e sterza verso il lato con più spazio.
-- **Collisioni**: uscire sull'erba, urtare un ostacolo o un'altra macchina provoca un rimbalzo all'indietro. Gli ostacoli aggiunti col mouse vengono visti anche dai sensori delle auto autonome, che cercano di evitarli.
+Before using the keyboard, click on the game window to give it focus.
 
 ---
 
-## Struttura dei file
+## Rules and behaviour
 
-### Sorgenti del gioco
+There is no win condition: it is a simulation where you drive freely around the track together with the autonomous cars.
 
-| File | Contenuto |
-|------|-----------|
-| `main.c` | Punto di ingresso: carica la pista da file, inizializza Allegro (finestra 1600×900), posiziona le auto e crea i task periodici (uno fisico per ogni auto + uno grafico). Alla fine stampa le deadline miss. |
-| `physical.c` / `physical.h` | Fisica delle auto: accelerazione, sterzo, calcolo della posizione, rilevamento collisioni, sensori lidar (`read_sensor`), guida autonoma (`autonomous`), task fisico automatico (`physical_task`) e manuale da tastiera (`physical_task_manual`). |
-| `graphic.c` / `graphic.h` | Task grafico: disegna la porzione di pista attorno all'auto inquadrata, le auto ruotate e gli ostacoli; gestisce cambio visuale e inserimento ostacoli col mouse. |
-| `ptask.c` / `ptask.h` | Libreria per i task periodici: creazione thread con priorità e politica di scheduling, gestione di tempi di attivazione, deadline e conteggio deadline miss. |
-| `globals.c` / `globals.h` | Costanti (dimensioni pista e schermo, numero auto, periodo dei task = 30 ms, velocità massima…) e strutture dati condivise (stato delle auto, ostacoli, parametri dei task, matrice della pista). |
-| `makefile` | Regole di compilazione (`make main`, `make clean`). |
-
-### Piste
-
-Le piste sono matrici di interi salvate in file di testo, un valore per pixel:
-
-| Valore | Significato |
-|--------|-------------|
-| `0` | erba (fuori pista) |
-| `1` | asfalto |
-| `2` / `3` | cordolo rosso / bianco |
-| `4` | puntini decorativi nell'area interna |
-
-| File | Contenuto |
-|------|-----------|
-| `autodromo_cordolato.txt` | Autodromo ovale con cordoli, 5801×3701. **È la pista usata dal gioco.** |
-| `ellisse.txt` | Pista ellittica, 5801×3701 (compatibile con le dimensioni attuali). |
-| `autodromo.txt` | Versione precedente dell'autodromo con dimensioni 4801×2701: **non compatibile** con le dimensioni attuali di `WIDTH`/`HEIGHT` in `globals.h`. |
-| `carico_pista.c` | Generatore delle piste: contiene le funzioni per pista circolare, ellittica e ad autodromo e scrive `autodromo_cordolato.txt`. Si compila a parte: `gcc carico_pista.c -o carico_pista -lm`. |
-| `carico_pista` | Eseguibile già compilato del generatore. |
-
-Per cambiare pista basta modificare il nome del file nella chiamata `Initialize_matrix("autodromo_cordolato.txt")` in `main.c` e ricompilare.
-
-### Immagini
-
-| File | Contenuto |
-|------|-----------|
-| `red_car.bmp`, `yellow_car.bmp`, `green_car.bmp`, `grey_car.bmp`, `formula1_car.bmp` | Sprite delle auto caricate dal gioco (ridotte al 10% in fase di disegno). |
-| `obstacle.bmp` | Sprite dell'ostacolo. |
-| `*.png`, `formula1_car.jpg` | Versioni originali delle immagini, non usate direttamente dal programma (Allegro 4 carica i `.bmp`). |
-
-### Analisi delle prestazioni
-
-| File | Contenuto |
-|------|-----------|
-| `graph_generator.py` | Script Python che disegna la percentuale di deadline miss al variare del periodo (1–30 ms). |
-| `dmiss_graphic_task.png` | Risultato per il task grafico: 100% di miss fino a 7 ms, sotto l'1% da circa 25 ms. |
-| `dmiss_physical_task.png` | Risultato per il task fisico: praticamente 0% già da 3 ms. |
-
-### File generati dalla compilazione
-
-`main` (eseguibile del gioco) e i file oggetto `*.o`. L'eseguibile `graphic` è il prodotto di una compilazione precedente e non viene usato dal `makefile`.
+- **Cars**: there are 10 of them (`MAX_CAR`). They start side by side in two rows on the top straight, facing right. Colours repeat every 5 cars: red, yellow, green, grey, Formula 1. **Car 0 (red)** is the one driven by the user and is the one in view at startup.
+- **Camera**: the camera follows the selected car, which stays at the centre of the screen while the track scrolls.
+- **Physics**: top speed 70 km/h, steering up to 45°, kinematic model based on the instantaneous centre of rotation. If `W`/`S` are not pressed the car slows down due to friction; if `A`/`D` are not pressed the steering returns to straight.
+- **Autonomous driving**: each autonomous car reads 5 distance sensors (front, ±10°, ±30°). It accelerates when the road ahead is clear, brakes when an obstacle is close and steers towards the side with more space.
+- **Collisions**: leaving the track onto the grass, hitting an obstacle or another car causes a backward bounce. Obstacles added with the mouse are also detected by the sensors of the autonomous cars, which try to avoid them.
 
 ---
 
-## Parametri modificabili
+## File structure
 
-| Dove | Parametro | Effetto |
-|------|-----------|---------|
-| `main.c` | `int manual = 1` | con `0` anche la macchina 0 guida da sola |
-| `globals.h` | `MAX_CAR` | numero di auto |
-| `globals.h` | `PERIOD` | periodo dei task in ms (default 30) |
-| `globals.h` | `TOP_SPEED` | velocità massima in km/h |
-| `physical.c` | `ACCELERATION_TIME`, `DUMPA_MAX_VELOCITY` | reattività dell'accelerazione |
-| `physical.c` | `SMAX`, `K`, `LIDAR_*_ANGLE` | portata dei sensori e guadagno dello sterzo delle auto autonome |
+### Game sources
 
+| File | Contents |
+|------|----------|
+| `main.c` | Entry point: loads the track from file, initialises Allegro (1600×900 window), places the cars and creates the periodic tasks (one physical task per car + one graphic task). Prints the deadline misses at the end. |
+| `physical.c` / `physical.h` | Car physics: acceleration, steering, position update, collision detection, lidar sensors (`read_sensor`), autonomous driving (`autonomous`), automatic physical task (`physical_task`) and keyboard-driven manual task (`physical_task_manual`). |
+| `graphic.c` / `graphic.h` | Graphic task: draws the portion of the track around the car in view, the rotated cars and the obstacles; handles camera switching and adding obstacles with the mouse. |
+| `ptask.c` / `ptask.h` | Periodic task library: thread creation with priority and scheduling policy, management of activation times, deadlines and deadline-miss counting. |
+| `globals.c` / `globals.h` | Constants (track and screen size, number of cars, task period = 30 ms, top speed…) and shared data structures (car state, obstacles, task parameters, track matrix). |
+| `makefile` | Build rules (`make main`, `make clean`). |
 
+### Tracks
+
+Tracks are integer matrices stored in text files, one value per pixel:
+
+| Value | Meaning |
+|-------|---------|
+| `0` | grass (off track) |
+| `1` | asphalt |
+| `2` / `3` | red / white kerb |
+| `4` | decorative dots in the infield |
+
+| File | Contents |
+|------|----------|
+| `autodromo_cordolato.txt` | Oval race track with kerbs, 5801×3701. **This is the track used by the game.** |
+| `ellisse.txt` | Elliptical track, 5801×3701 (compatible with the current size). |
+| `autodromo.txt` | Older version of the race track, 4801×2701: **not compatible** with the current `WIDTH`/`HEIGHT` values in `globals.h`. |
+| `carico_pista.c` | Track generator: contains the functions for circular, elliptical and race-track layouts and writes `autodromo_cordolato.txt`. Built separately: `gcc carico_pista.c -o carico_pista -lm`. |
+| `carico_pista` | Pre-built executable of the generator. |
+
+To change track, edit the file name in the `Initialize_matrix("autodromo_cordolato.txt")` call in `main.c` and rebuild.
+
+### Images
+
+| File | Contents |
+|------|----------|
+| `red_car.bmp`, `yellow_car.bmp`, `green_car.bmp`, `grey_car.bmp`, `formula1_car.bmp` | Car sprites loaded by the game (scaled down to 10% when drawn). |
+| `obstacle.bmp` | Obstacle sprite. |
+| `*.png`, `formula1_car.jpg` | Original versions of the images, not used directly by the program (Allegro 4 loads the `.bmp` files). |
+
+### Performance analysis
+
+| File | Contents |
+|------|----------|
+| `graph_generator.py` | Python script that plots the percentage of deadline misses as the period varies (1–30 ms). |
+| `dmiss_graphic_task.png` | Result for the graphic task: 100% misses up to 7 ms, below 1% from about 25 ms. |
+| `dmiss_physical_task.png` | Result for the physical task: practically 0% already from 3 ms. |
+
+### Build outputs
+
+`main` (game executable) and the `*.o` object files. The `graphic` executable comes from an earlier build and is not used by the `makefile`.
+
+---
+
+## Tunable parameters
+
+| Where | Parameter | Effect |
+|-------|-----------|--------|
+| `main.c` | `int manual = 1` | with `0`, car 0 also drives autonomously |
+| `globals.h` | `MAX_CAR` | number of cars |
+| `globals.h` | `PERIOD` | task period in ms (default 30) |
+| `globals.h` | `TOP_SPEED` | top speed in km/h |
+| `physical.c` | `ACCELERATION_TIME`, `DUMPA_MAX_VELOCITY` | acceleration responsiveness |
+| `physical.c` | `SMAX`, `K`, `LIDAR_*_ANGLE` | sensor range and steering gain of the autonomous cars |
