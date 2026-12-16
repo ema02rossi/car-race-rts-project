@@ -1,0 +1,13 @@
+void init_car(int id, int x_init, int y_init);
+void add_velocity(int id);
+void sub_velocity(int id);
+void steer_left(int id);
+void steer_right(int id);
+void compute_position(int id);
+void* physical_task(void *arg);
+int crash_detection(int id, int x_car, int y_car);
+int read_sensor(int x0, int y0, float alpha, int id);
+void autonomous (int id);
+int signum(int x);
+void* physical_task_manual(void *arg);
+int is_on_other_car(int id, int x, int y);
